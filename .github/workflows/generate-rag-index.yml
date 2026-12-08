@@ -1,0 +1,51 @@
+name: Generate portfolio RAG index
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "backend/knowledge/**"
+      - "scripts/build-knowledge.mjs"
+      - "package.json"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: portfolio-rag-index
+  cancel-in-progress: false
+
+jobs:
+  build-index:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Generate local MiniLM embeddings
+        run: npm run index:knowledge
+
+      - name: Commit generated index
+        run: |
+          if git diff --quiet -- knowledge/index.json; then
+            echo "Knowledge index is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add knowledge/index.json
+          git commit -m "chore: generate portfolio RAG index"
+          git push
