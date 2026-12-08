@@ -94,12 +94,12 @@ function Assistant({onClose}:{onClose:()=>void}) {
     'Explain the RAG architecture behind Aura.',
     'How does Draftwise use LangGraph?'
   ];
-  const apiBase=((import.meta as ImportMeta & {env:Record<string,string|undefined>}).env.VITE_API_URL||'http://localhost:8000').replace(/[/]$/,'');
+  const apiBase=((import.meta as ImportMeta & {env:Record<string,string|undefined>}).env.VITE_API_URL||'').replace(/[/]$/,'');
   const send=async(value=input)=>{
     const q=value.trim(); if(!q||loading)return;
     setMessages(m=>[...m,{role:'user',text:q}]);setInput('');setLoading(true);setError('');
     try{
-      const response=await fetch(apiBase+'/api/chat',{
+      const response=await fetch((apiBase||'')+'/api/chat',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({question:q})
@@ -116,7 +116,7 @@ function Assistant({onClose}:{onClose:()=>void}) {
   return <div className="assistant-overlay" role="dialog" aria-modal="true" aria-label="Portfolio assistant">
     <div className="assistant-panel">
       <div className="assistant-head"><div><div className="assistant-eyebrow"><span className="assistant-dot"/> RESUME + PROJECT KNOWLEDGE / RAG</div><h2>Ask about my work<span className="blue-period">.</span></h2><p>Answers are retrieved from my resume and project notes, then grounded by an LLM.</p></div><button className="icon-button" onClick={onClose} aria-label="Close assistant"><X/></button></div>
-      <div className="assistant-layout"><aside className="assistant-suggestions"><small>START WITH A QUESTION</small>{prompts.map(p=><button key={p} onClick={()=>send(p)}>{p}<ArrowUpRight size={13}/></button>)}<div className="assistant-scope"><small>INDEXED SOURCES</small><span>Resume · Experience & skills</span><span>Aura · Project & architecture</span><span>Draftwise · Agent workflow</span><span>Semantic vector retrieval</span></div></aside>
+      <div className="assistant-layout"><aside className="assistant-suggestions"><small>START WITH A QUESTION</small>{prompts.map(p=><button key={p} onClick={()=>send(p)}>{p}<ArrowUpRight size={13}/></button>)}<div className="assistant-scope"><small>INDEXED SOURCES</small><span>Resume · Experience & skills</span><span>Aura · Project & architecture</span><span>Draftwise · Agent workflow</span><span>Precomputed vector retrieval</span></div></aside>
       <div className="assistant-conversation"><div className="conversation-feed">{messages.length===0?<div className="conversation-empty"><Bot size={24}/><h3>What would you like to know?</h3><p>Ask about my experience, measurable outcomes, technical skills or project implementation.</p></div>:messages.map((m,i)=><div className={'message '+m.role} key={i}><small>{m.role==='user'?'YOU':'PORTFOLIO RAG ASSISTANT'}</small><p>{m.text}</p>{m.role==='assistant'&&m.sources&&m.sources.length>0&&<div className="source-citations"><span className="source-note">RETRIEVED SOURCES</span>{m.sources.map((source,j)=><span className="source-chip" key={source.source+'-'+source.chunk+'-'+j}>{source.title} · chunk {source.chunk+1}</span>)}</div>}</div>)}{loading&&<div className="message assistant"><small>PORTFOLIO RAG ASSISTANT</small><p className="typing">Retrieving relevant resume and project context…</p></div>}</div>
       {error&&<div className="assistant-error">{error}</div>}
       <form className="assistant-composer" onSubmit={e=>{e.preventDefault();send()}}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Ask about my experience, Aura, Draftwise…" aria-label="Ask a question"/><button type="submit" disabled={!input.trim()||loading} aria-label="Send question"><Send size={16}/></button></form><div className="assistant-disclaimer">RETRIEVAL-AUGMENTED ANSWERS · RESUME + PROJECT KNOWLEDGE BASE</div></div></div>
