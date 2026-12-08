@@ -97,8 +97,11 @@ function Assistant({onClose}:{onClose:()=>void}) {
   const apiBase=((import.meta as ImportMeta & {env:Record<string,string|undefined>}).env.VITE_API_URL||'').replace(/[/]$/,'');
   const send=async(value=input)=>{
     const q=value.trim(); if(!q||loading)return;
-    setMessages(m=>[...m,{role:'user',text:q}]);setInput('');setLoading(true);setError('');
+    setMessages(m=>[...m,{role:'user',text:q}]);setInput('');setLoading(true);setLoadingStatus('Loading local embedding model…');setError('');
     try{
+      const { embedText } = await import('./lib/embeddings');
+      const embedding = await embedText(q);
+      setLoadingStatus('Retrieving relevant context…');
       const response=await fetch((apiBase||'')+'/api/chat',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
@@ -113,6 +116,7 @@ function Assistant({onClose}:{onClose:()=>void}) {
       setMessages(m=>[...m,{role:'assistant',text:'I could not reach the portfolio RAG backend. Please try again in a moment.',sources:[]}]);
     }finally{setLoading(false);setLoadingStatus('')}
   };
+
   return <div className="assistant-overlay" role="dialog" aria-modal="true" aria-label="Portfolio assistant">
     <div className="assistant-panel">
       <div className="assistant-head"><div><div className="assistant-eyebrow"><span className="assistant-dot"/> RESUME + PROJECT KNOWLEDGE / RAG</div><h2>Ask about my work<span className="blue-period">.</span></h2><p>A local embedding model retrieves relevant resume and project notes; Groq generates the grounded answer.</p></div><button className="icon-button" onClick={onClose} aria-label="Close assistant"><X/></button></div>
