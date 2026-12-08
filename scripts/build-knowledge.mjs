@@ -51,7 +51,7 @@ async function main() {
   if (!chunks.length) throw new Error(`No Markdown knowledge files found in ${SOURCE_DIR}`);
 
   console.log(`Loading ${MODEL} locally to embed ${chunks.length} knowledge chunks...`);
-  const extractor = await pipeline('feature-extraction', MODEL);
+  const extractor = await pipeline('feature-extraction', MODEL, { dtype: 'q8' });
   for (let start = 0; start < chunks.length; start += 16) {
     const batch = chunks.slice(start, start + 16);
     const output = await extractor(batch.map((item) => item.text), {
