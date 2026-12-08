@@ -1,6 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import Groq from 'groq-sdk';
-import OpenAI from 'openai';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -26,7 +25,7 @@ function loadIndex(): KnowledgeIndex {
   const path = resolve(process.cwd(), 'knowledge/index.json');
   const parsed = JSON.parse(readFileSync(path, 'utf8')) as KnowledgeIndex;
   if (!parsed.chunks?.length) {
-    throw new Error('Knowledge index is empty. Run npm run index:knowledge and redeploy.');
+    throw new Error('Knowledge index is empty. Run npm run index:knowledge locally, then commit knowledge/index.json.');
   }
   cachedIndex = parsed;
   return parsed;
@@ -52,27 +51,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const question = typeof req.body?.question === 'string' ? req.body.question.trim() : '';
+  const queryVector = req.body?.embedding;
   if (question.length < 3 || question.length > 1200) {
     return res.status(400).json({ detail: 'Question must contain between 3 and 1200 characters.' });
   }
+  if (!Array.isArray(queryVector) || queryVector.length !== 384 ||
+      !queryVector.every((value: unknown) => typeof value === 'number' && Number.isFinite(value))) {
+    return res.status(400).json({ detail: 'A valid 384-dimensional query embedding is required.' });
+  }
 
-  const openAiKey = process.env.OPENAI_API_KEY;
   const groqKey = process.env.GROQ_API_KEY;
-  if (!openAiKey || !groqKey) {
+  if (!groqKey) {
     return res.status(503).json({ detail: 'The portfolio assistant is not configured yet.' });
   }
 
   try {
     const index = loadIndex();
-    const openai = new OpenAI({ apiKey: openAiKey });
+    if (index.dimensions !== queryVector.length) {
+      return res.status(400).json({ detail: 'The query embedding does not match the knowledge index.' });
+    }
     const groq = new Groq({ apiKey: groqKey });
-
-    const embeddingResponse = await openai.embeddings.create({
-      model: index.model,
-      input: question,
-      dimensions: index.dimensions,
-    });
-    const queryVector = embeddingResponse.data[0].embedding;
 
     const retrieved = index.chunks
       .map((item) => ({ ...item, score: cosineSimilarity(queryVector, item.embedding) }))
