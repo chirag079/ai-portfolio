@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import OpenAI from 'openai';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { resolve, basename } from 'node:path';
