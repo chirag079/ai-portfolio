@@ -86,7 +86,7 @@ type AssistantSource = { title: string; source: string; chunk: number };
 function Assistant({onClose}:{onClose:()=>void}) {
   const [input,setInput]=useState('');
   const [messages,setMessages]=useState<{role:'user'|'assistant';text:string;sources?:AssistantSource[]}[]>([]);
-  const [loading,setLoading]=useState(false);
+  const [loading,setLoading]=useState(false);\n  const [loadingStatus,setLoadingStatus]=useState('');
   const [error,setError]=useState('');
   const prompts=[
     'Tell me about your Forward Deployed Engineer internship.',
@@ -102,7 +102,7 @@ function Assistant({onClose}:{onClose:()=>void}) {
       const response=await fetch((apiBase||'')+'/api/chat',{
         method:'POST',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({question:q})
+        body:JSON.stringify({question:q,embedding})
       });
       const data=await response.json();
       if(!response.ok)throw new Error(data.detail||'The assistant could not answer right now.');
@@ -111,13 +111,13 @@ function Assistant({onClose}:{onClose:()=>void}) {
       const message=err instanceof Error?err.message:'Unable to reach the portfolio assistant.';
       setError(message);
       setMessages(m=>[...m,{role:'assistant',text:'I could not reach the portfolio RAG backend. Please try again in a moment.',sources:[]}]);
-    }finally{setLoading(false)}
+    }finally{setLoading(false);setLoadingStatus('')}
   };
   return <div className="assistant-overlay" role="dialog" aria-modal="true" aria-label="Portfolio assistant">
     <div className="assistant-panel">
-      <div className="assistant-head"><div><div className="assistant-eyebrow"><span className="assistant-dot"/> RESUME + PROJECT KNOWLEDGE / RAG</div><h2>Ask about my work<span className="blue-period">.</span></h2><p>Answers are retrieved from my resume and project notes, then grounded by an LLM.</p></div><button className="icon-button" onClick={onClose} aria-label="Close assistant"><X/></button></div>
-      <div className="assistant-layout"><aside className="assistant-suggestions"><small>START WITH A QUESTION</small>{prompts.map(p=><button key={p} onClick={()=>send(p)}>{p}<ArrowUpRight size={13}/></button>)}<div className="assistant-scope"><small>INDEXED SOURCES</small><span>Resume · Experience & skills</span><span>Aura · Project & architecture</span><span>Draftwise · Agent workflow</span><span>Precomputed vector retrieval</span></div></aside>
-      <div className="assistant-conversation"><div className="conversation-feed">{messages.length===0?<div className="conversation-empty"><Bot size={24}/><h3>What would you like to know?</h3><p>Ask about my experience, measurable outcomes, technical skills or project implementation.</p></div>:messages.map((m,i)=><div className={'message '+m.role} key={i}><small>{m.role==='user'?'YOU':'PORTFOLIO RAG ASSISTANT'}</small><p>{m.text}</p>{m.role==='assistant'&&m.sources&&m.sources.length>0&&<div className="source-citations"><span className="source-note">RETRIEVED SOURCES</span>{m.sources.map((source,j)=><span className="source-chip" key={source.source+'-'+source.chunk+'-'+j}>{source.title} · chunk {source.chunk+1}</span>)}</div>}</div>)}{loading&&<div className="message assistant"><small>PORTFOLIO RAG ASSISTANT</small><p className="typing">Retrieving relevant resume and project context…</p></div>}</div>
+      <div className="assistant-head"><div><div className="assistant-eyebrow"><span className="assistant-dot"/> RESUME + PROJECT KNOWLEDGE / RAG</div><h2>Ask about my work<span className="blue-period">.</span></h2><p>A local embedding model retrieves relevant resume and project notes; Groq generates the grounded answer.</p></div><button className="icon-button" onClick={onClose} aria-label="Close assistant"><X/></button></div>
+      <div className="assistant-layout"><aside className="assistant-suggestions"><small>START WITH A QUESTION</small>{prompts.map(p=><button key={p} onClick={()=>send(p)}>{p}<ArrowUpRight size={13}/></button>)}<div className="assistant-scope"><small>INDEXED SOURCES</small><span>Resume · Experience & skills</span><span>Aura · Project & architecture</span><span>Draftwise · Agent workflow</span><span>Local MiniLM embeddings · vector retrieval</span></div></aside>
+      <div className="assistant-conversation"><div className="conversation-feed">{messages.length===0?<div className="conversation-empty"><Bot size={24}/><h3>What would you like to know?</h3><p>Ask about my experience, measurable outcomes, technical skills or project implementation.</p></div>:messages.map((m,i)=><div className={'message '+m.role} key={i}><small>{m.role==='user'?'YOU':'PORTFOLIO RAG ASSISTANT'}</small><p>{m.text}</p>{m.role==='assistant'&&m.sources&&m.sources.length>0&&<div className="source-citations"><span className="source-note">RETRIEVED SOURCES</span>{m.sources.map((source,j)=><span className="source-chip" key={source.source+'-'+source.chunk+'-'+j}>{source.title} · chunk {source.chunk+1}</span>)}</div>}</div>)}{loading&&<div className="message assistant"><small>PORTFOLIO RAG ASSISTANT</small><p className="typing">{loadingStatus||'Preparing your answer…'}</p></div>}</div>
       {error&&<div className="assistant-error">{error}</div>}
       <form className="assistant-composer" onSubmit={e=>{e.preventDefault();send()}}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Ask about my experience, Aura, Draftwise…" aria-label="Ask a question"/><button type="submit" disabled={!input.trim()||loading} aria-label="Send question"><Send size={16}/></button></form><div className="assistant-disclaimer">RETRIEVAL-AUGMENTED ANSWERS · RESUME + PROJECT KNOWLEDGE BASE</div></div></div>
     </div>
