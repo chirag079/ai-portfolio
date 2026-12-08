@@ -86,7 +86,8 @@ type AssistantSource = { title: string; source: string; chunk: number };
 function Assistant({onClose}:{onClose:()=>void}) {
   const [input,setInput]=useState('');
   const [messages,setMessages]=useState<{role:'user'|'assistant';text:string;sources?:AssistantSource[]}[]>([]);
-  const [loading,setLoading]=useState(false);\n  const [loadingStatus,setLoadingStatus]=useState('');
+  const [loading,setLoading]=useState(false);
+  const [loadingStatus,setLoadingStatus]=useState('');
   const [error,setError]=useState('');
   const prompts=[
     'Tell me about your Forward Deployed Engineer internship.',
