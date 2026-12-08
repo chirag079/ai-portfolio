@@ -1,7 +1,10 @@
 import { pipeline } from '@huggingface/transformers';
 
 const MODEL = 'Xenova/all-MiniLM-L6-v2';
-let extractorPromise: ReturnType<typeof pipeline> | undefined;
+
+// Keep the pipeline handle loosely typed: Transformers.js exposes a large
+// overloaded pipeline union that TypeScript cannot represent in this context.
+let extractorPromise: Promise<any> | undefined;
 
 async function getExtractor() {
   if (!extractorPromise) {
@@ -17,9 +20,10 @@ export async function embedText(text: string): Promise<number[]> {
   const output = await extractor(text, {
     pooling: 'mean',
     normalize: true
-  });
-  const vector = output.tolist()[0] as number[];
-  if (vector.length !== 384) {
+  }) as { tolist: () => number[][] };
+
+  const vector = output.tolist()[0];
+  if (!vector || vector.length !== 384) {
     throw new Error('The local embedding model returned an unexpected vector size.');
   }
   return vector;
