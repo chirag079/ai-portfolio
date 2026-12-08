@@ -1,5 +1,5 @@
 {
-  "model": "text-embedding-3-small",
+  "model": "Xenova/all-MiniLM-L6-v2",
   "dimensions": 384,
   "chunks": []
 }
