@@ -2,6 +2,7 @@ import { pipeline } from '@huggingface/transformers';
 import { readFile, mkdir, writeFile, readdir } from 'node:fs/promises';
 import { resolve, basename } from 'node:path';
 
+// Keep this model identical to the browser-side query embedder.
 const MODEL = 'Xenova/all-MiniLM-L6-v2';
 const DIMENSIONS = 384;
 const SOURCE_DIR = resolve('backend/knowledge');
