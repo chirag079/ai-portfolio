@@ -16,7 +16,7 @@ export default function handler(_req: VercelRequest, res: VercelResponse) {
   } catch {
     return res.status(503).json({
       status: 'not_ready',
-      detail: 'Knowledge index is missing. Run npm run index:knowledge and redeploy.'
+      detail: 'Knowledge index is missing or invalid. Run npm run index:knowledge locally, commit knowledge/index.json, and redeploy.'
     });
   }
 }
