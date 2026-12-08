@@ -1,9 +1,8 @@
-import 'dotenv/config';
-import OpenAI from 'openai';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { pipeline } from '@huggingface/transformers';
+import { readFile, mkdir, writeFile, readdir } from 'node:fs/promises';
 import { resolve, basename } from 'node:path';
 
-const MODEL = 'text-embedding-3-small';
+const MODEL = 'Xenova/all-MiniLM-L6-v2';
 const DIMENSIONS = 384;
 const SOURCE_DIR = resolve('backend/knowledge');
 const OUTPUT_DIR = resolve('knowledge');
@@ -21,7 +20,6 @@ function chunkText(text) {
       current = current ? `${current}\n${paragraph}` : paragraph;
       continue;
     }
-
     chunks.push(current);
     if (paragraph.length > CHUNK_SIZE) {
       let start = 0;
@@ -40,15 +38,7 @@ function chunkText(text) {
 }
 
 async function main() {
-  if (!process.env.OPENAI_API_KEY) {
-    throw new Error('OPENAI_API_KEY is required to generate the knowledge index.');
-  }
-
-  const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
-  const files = (await (await import('node:fs/promises')).readdir(SOURCE_DIR))
-    .filter((file) => file.endsWith('.md'))
-    .sort();
-
+  const files = (await readdir(SOURCE_DIR)).filter((file) => file.endsWith('.md')).sort();
   const chunks = [];
   for (const file of files) {
     const markdown = await readFile(resolve(SOURCE_DIR, file), 'utf8');
@@ -58,29 +48,26 @@ async function main() {
       chunks.push({ id: `${source}-${chunk}`, title, source, chunk, text });
     });
   }
-
   if (!chunks.length) throw new Error(`No Markdown knowledge files found in ${SOURCE_DIR}`);
 
-  // Keep each embedding request small and deterministic.
-  for (let start = 0; start < chunks.length; start += 64) {
-    const batch = chunks.slice(start, start + 64);
-    const result = await openai.embeddings.create({
-      model: MODEL,
-      dimensions: DIMENSIONS,
-      input: batch.map((item) => item.text)
+  console.log(`Loading ${MODEL} locally to embed ${chunks.length} knowledge chunks...`);
+  const extractor = await pipeline('feature-extraction', MODEL);
+  for (let start = 0; start < chunks.length; start += 16) {
+    const batch = chunks.slice(start, start + 16);
+    const output = await extractor(batch.map((item) => item.text), {
+      pooling: 'mean',
+      normalize: true
     });
-    result.data.forEach((item, index) => {
-      chunks[start + index].embedding = item.embedding;
+    const vectors = output.tolist();
+    vectors.forEach((embedding, index) => {
+      if (embedding.length !== DIMENSIONS) throw new Error('Unexpected embedding dimensions from the model.');
+      chunks[start + index].embedding = embedding;
     });
     console.log(`Embedded ${Math.min(start + batch.length, chunks.length)}/${chunks.length} chunks`);
   }
 
   await mkdir(OUTPUT_DIR, { recursive: true });
-  await writeFile(
-    OUTPUT_FILE,
-    JSON.stringify({ model: MODEL, dimensions: DIMENSIONS, chunks }, null, 2) + '\n',
-    'utf8'
-  );
+  await writeFile(OUTPUT_FILE, JSON.stringify({ model: MODEL, dimensions: DIMENSIONS, chunks }, null, 2) + '\n', 'utf8');
   console.log(`Wrote ${chunks.length} chunks to ${OUTPUT_FILE}`);
 }
 
