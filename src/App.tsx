@@ -94,7 +94,7 @@ function Assistant({onClose}:{onClose:()=>void}) {
     'Explain the RAG architecture behind Aura.',
     'How does Draftwise use LangGraph?'
   ];
-  const apiBase=((import.meta as ImportMeta & {env:Record<string,string|undefined>}).env.VITE_API_URL||'http://localhost:8000').replace(/\\/$/,'');
+  const apiBase=((import.meta as ImportMeta & {env:Record<string,string|undefined>}).env.VITE_API_URL||'http://localhost:8000').replace(/[/]$/,'');
   const send=async(value=input)=>{
     const q=value.trim(); if(!q||loading)return;
     setMessages(m=>[...m,{role:'user',text:q}]);setInput('');setLoading(true);setError('');
