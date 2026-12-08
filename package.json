@@ -7,7 +7,6 @@
     "dev": "vite --host 0.0.0.0",
     "dev:vercel": "vercel dev",
     "index:knowledge": "node scripts/build-knowledge.mjs",
-    "prebuild": "npm run index:knowledge",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },
@@ -18,8 +17,7 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "groq-sdk": "^0.29.0",
-    "openai": "^5.20.0",
-    "dotenv": "^16.4.7"
+    "@huggingface/transformers": "^3.8.1"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
