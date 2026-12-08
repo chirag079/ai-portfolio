@@ -1,30 +1,30 @@
 # Chirag Agrawal — Applied AI Engineering Portfolio
 
-A technical-editorial portfolio with a resume- and project-grounded RAG assistant. The site and API are deployed together on Vercel; there is no separate Render service, ChromaDB process, or local embedding model running in production.
-
-## Featured work
-
-- **Aura** — AI video assistant with a React + TypeScript frontend, FastAPI backend, transcription and extraction pipeline, and transcript-grounded question answering.
-- **Draftwise** — multi-agent LinkedIn post generator and reviewer workflow built with Python, Streamlit and LangGraph.
-- **Experience** — Forward Deployed Engineer Intern at UnifyApps (Jan–May 2026), including delivery across three Swiggy use cases and data enrichment work over 600K+ records.
+A technical-editorial portfolio with a resume- and project-grounded RAG assistant. The site and API are deployed together on Vercel; no separate Render service, ChromaDB process, or paid embedding API is required.
 
 ## RAG architecture
 
 ```text
-React + Vite portfolio
+Curated Markdown sources (resume + projects)
         |
-        | POST /api/chat (same Vercel deployment)
+        | npm run index:knowledge (run locally)
         v
-Vercel Serverless Function (TypeScript)
+Transformers.js + all-MiniLM-L6-v2
         |
-        +--> OpenAI text-embedding-3-small
-        |       Query embedding
+        v
+knowledge/index.json (committed static vectors)
+
+Visitor opens Ask AI and asks a question
+        |
+        v
+Transformers.js in the browser (lazy-loaded)
+        |
+        | 384-dimensional query vector + question
+        v
+Vercel /api/chat
         |
         +--> Static JSON knowledge index
-        |       Cosine similarity / top-k retrieval
-        |       - Resume
-        |       - Aura
-        |       - Draftwise
+        |       Cosine similarity / top-5 retrieval
         |
         v
 Groq chat completion
@@ -33,15 +33,14 @@ Groq chat completion
 Grounded answer + retrieved source references
 ```
 
-The Markdown knowledge files remain in `backend/knowledge/`. Before deployment, the indexing script chunks those documents and creates embeddings with OpenAI's `text-embedding-3-small` model (384 dimensions). It writes the vectors and chunk text to `knowledge/index.json`. At request time, the Vercel function embeds only the visitor's question, performs cosine-similarity retrieval against the precomputed vectors, and sends the best matching context to Groq.
+Both document and query embeddings use the same `Xenova/all-MiniLM-L6-v2` model with mean pooling and normalized 384-dimensional vectors. Document embeddings are generated locally and committed to the repository. Visitor query embeddings are generated in the browser using Transformers.js; the model is loaded only when Ask AI is used and is cached by the browser for later visits.
 
-No Sentence Transformers, PyTorch, ChromaDB, or persistent vector database is loaded by the deployed function. The index is a small static JSON artifact. Document and query embeddings use the same OpenAI model and dimensions.
+Vercel performs retrieval and answer generation only. It does not load PyTorch, Sentence Transformers, or an embedding model. No OpenAI API key or paid embedding request is used.
 
 ## Environment variables
 
 Set these in Vercel Project Settings → Environment Variables:
 
-- `OPENAI_API_KEY` — used by the build-time indexing script and for query embeddings at runtime.
 - `GROQ_API_KEY` — used for answer generation.
 - `GROQ_CHAT_MODEL` — optional; defaults to `openai/gpt-oss-120b`.
 
@@ -55,15 +54,19 @@ Do not prefix server secrets with `VITE_`; that would expose them to the browser
    npm install
    ```
 
-2. Create a local `.env` file and add `OPENAI_API_KEY` and `GROQ_API_KEY`.
-
-3. Generate the knowledge index:
+2. Generate or refresh the vector index locally:
 
    ```bash
    npm run index:knowledge
    ```
 
-4. Run the Vercel development server (serves the Vite app and `/api/*` functions together):
+   The first run downloads the model files. The script runs locally and writes `knowledge/index.json`.
+
+3. Commit the generated `knowledge/index.json` whenever the Markdown knowledge files change.
+
+4. Create a local `.env` file with `GROQ_API_KEY`.
+
+5. Run the Vercel development server:
 
    ```bash
    npm run dev:vercel
@@ -74,21 +77,23 @@ The regular `npm run dev` command starts only Vite; use `npm run dev:vercel` to 
 ## Deploy to Vercel
 
 1. Import `chirag079/ai-portfolio` into Vercel.
-2. Add `OPENAI_API_KEY` and `GROQ_API_KEY` to the Vercel project's environment variables (Preview and Production as needed).
-3. Deploy. The `prebuild` script runs `npm run index:knowledge` and creates a fresh `knowledge/index.json` from the Markdown source files before the frontend build.
-4. Check `/api/health` on the deployed domain. It should return `status: ok` and a non-zero `indexed_chunks` count.
-5. Open Ask AI and try questions about the UnifyApps internship, Aura, and Draftwise.
+2. Add `GROQ_API_KEY` to the Vercel project's environment variables (Preview and Production as needed).
+3. Ensure the generated, non-empty `knowledge/index.json` is committed.
+4. Deploy. Vercel builds the frontend and API without generating embeddings or downloading the model.
+5. Check `/api/health` and test Ask AI with questions about the UnifyApps internship, Aura, and Draftwise.
 
-If the source Markdown changes, the next Vercel deployment regenerates the index. The build needs access to the OpenAI API key because embeddings are regenerated during deployment.
+Whenever you update `backend/knowledge/*.md`, run `npm run index:knowledge` locally and commit the regenerated index before deploying.
 
 ## API
 
 - `GET /api/health` — reports index readiness and indexed chunk count.
-- `POST /api/chat` — accepts `{"question":"..." }` and returns `answer` plus retrieved `sources`.
+- `POST /api/chat` — accepts `{"question":"...","embedding":[...]}` and returns `answer` plus retrieved `sources`.
 
 ## Security and limitations
 
-- API keys stay in Vercel server-side environment variables and are never bundled into the frontend.
+- The Groq API key stays in Vercel server-side environment variables.
+- Query text and its embedding are sent to the portfolio API; embedding inference itself runs on the visitor's device.
+- The first Ask AI use downloads the embedding model from Hugging Face; subsequent visits can reuse the browser cache.
 - The searchable resume knowledge file intentionally omits personal phone and email details.
-- The assistant answers from the curated resume and project documents; it does not browse the web or inspect GitHub live at query time.
+- The assistant answers from curated resume and project documents; it does not browse the web or inspect GitHub live at query time.
 - This is a small static vector index, not a general-purpose vector database. It is intentionally sized for a personal portfolio knowledge base.
