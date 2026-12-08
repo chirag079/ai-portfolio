@@ -81,38 +81,45 @@ function ProjectDetail({project,onBack}:{project:Project;onBack:()=>void}) {
   </div>;
 }
 
+type AssistantSource = { title: string; source: string; chunk: number };
+
 function Assistant({onClose}:{onClose:()=>void}) {
   const [input,setInput]=useState('');
-  const [messages,setMessages]=useState<{role:'user'|'assistant';text:string}[]>([]);
+  const [messages,setMessages]=useState<{role:'user'|'assistant';text:string;sources?:AssistantSource[]}[]>([]);
   const [loading,setLoading]=useState(false);
-  const prompts=['Walk me through Aura’s architecture.','How does Draftwise use LangGraph?','What kind of AI systems have you shipped?'];
-  const answer=(question:string)=>{
-    const q=question.toLowerCase();
-    if(q.includes('draftwise')||q.includes('langgraph')||q.includes('writer')||q.includes('review')){
-      return 'Draftwise is a LinkedIn writing and review workflow built with LangGraph and Streamlit. A writer node creates a draft, an extraction node stores it in graph state, and a reviewer node evaluates it against explicit criteria. Conditional routing ends the graph when approved or sends feedback back to the writer for another attempt. Tavily search can be enabled for topics needing current context.';
-    }
-    if(q.includes('aura')||q.includes('video')||q.includes('transcri')||q.includes('rag')||q.includes('retriev')){
-      return 'Aura is a video and meeting intelligence application. Its React + TypeScript frontend connects to a FastAPI backend. The processing pipeline handles audio, transcription, title generation, summarization, action-item and decision extraction, and open-question extraction. For chat over a transcript, it chunks the transcript and uses lexical TF-IDF / BM25-style retrieval to select relevant passages before a Groq model generates a grounded answer.';
-    }
-    if(q.includes('stack')||q.includes('technology')||q.includes('tech')){
-      return 'The two featured projects show complementary applied-AI patterns. Aura uses React, TypeScript, FastAPI, Supabase, Groq and a transcript retrieval pipeline. Draftwise uses Python, Streamlit, LangGraph, LangChain, Groq and optional Tavily search. I focus on integrating model workflows into complete applications.';
-    }
-    if(q.includes('experience')||q.includes('about')||q.includes('chirag')){
-      return 'I’m Chirag Agrawal, an Information Technology graduate from NSUT. My current portfolio focuses on applied AI engineering: building retrieval-based applications, orchestrated LLM workflows and full-stack products. Ask me about Aura or Draftwise for implementation details.';
-    }
-    return 'I can answer from the current portfolio knowledge base about Aura, Draftwise, their architecture, implementation and technologies. Try asking about the LangGraph reviewer loop or Aura’s transcript retrieval pipeline.';
-  };
-  const send=(value=input)=>{
+  const [error,setError]=useState('');
+  const prompts=[
+    'Tell me about your Forward Deployed Engineer internship.',
+    'What measurable impact did you deliver at UnifyApps?',
+    'Explain the RAG architecture behind Aura.',
+    'How does Draftwise use LangGraph?'
+  ];
+  const apiBase=((import.meta as ImportMeta & {env:Record<string,string|undefined>}).env.VITE_API_URL||'http://localhost:8000').replace(/\\/$/,'');
+  const send=async(value=input)=>{
     const q=value.trim(); if(!q||loading)return;
-    setMessages(m=>[...m,{role:'user',text:q}]);setInput('');setLoading(true);
-    window.setTimeout(()=>{setMessages(m=>[...m,{role:'assistant',text:answer(q)}]);setLoading(false)},380);
+    setMessages(m=>[...m,{role:'user',text:q}]);setInput('');setLoading(true);setError('');
+    try{
+      const response=await fetch(apiBase+'/api/chat',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({question:q})
+      });
+      const data=await response.json();
+      if(!response.ok)throw new Error(data.detail||'The assistant could not answer right now.');
+      setMessages(m=>[...m,{role:'assistant',text:data.answer||'No answer was returned.',sources:data.sources||[]}]);
+    }catch(err){
+      const message=err instanceof Error?err.message:'Unable to reach the portfolio assistant.';
+      setError(message);
+      setMessages(m=>[...m,{role:'assistant',text:'I could not reach the portfolio RAG backend. Please try again in a moment.',sources:[]}]);
+    }finally{setLoading(false)}
   };
   return <div className="assistant-overlay" role="dialog" aria-modal="true" aria-label="Portfolio assistant">
     <div className="assistant-panel">
-      <div className="assistant-head"><div><div className="assistant-eyebrow"><span className="assistant-dot"/> PORTFOLIO KNOWLEDGE INTERFACE</div><h2>Ask about my work<span className="blue-period">.</span></h2><p>Explore the systems, decisions and technologies behind the projects.</p></div><button className="icon-button" onClick={onClose} aria-label="Close assistant"><X/></button></div>
-      <div className="assistant-layout"><aside className="assistant-suggestions"><small>START WITH A QUESTION</small>{prompts.map(p=><button key={p} onClick={()=>send(p)}>{p}<ArrowUpRight size={13}/></button>)}<div className="assistant-scope"><small>KNOWLEDGE SCOPE</small><span>02 project repositories</span><span>Architecture & implementation</span><span>Technology metadata</span></div></aside>
-      <div className="assistant-conversation"><div className="conversation-feed">{messages.length===0?<div className="conversation-empty"><Bot size={24}/><h3>What would you like to know?</h3><p>Ask about a project, implementation detail or engineering decision.</p></div>:messages.map((m,i)=><div className={'message '+m.role} key={i}><small>{m.role==='user'?'YOU':'PORTFOLIO ASSISTANT'}</small><p>{m.text}</p>{m.role==='assistant'&&<span className="source-note">REFERENCE · PORTFOLIO PROJECT NOTES</span>}</div>)}{loading&&<div className="message assistant"><small>PORTFOLIO ASSISTANT</small><p className="typing">Thinking through the project notes…</p></div>}</div>
-      <form className="assistant-composer" onSubmit={e=>{e.preventDefault();send()}}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Ask about Aura, Draftwise, architecture…" aria-label="Ask a question"/><button type="submit" disabled={!input.trim()||loading} aria-label="Send question"><Send size={16}/></button></form><div className="assistant-disclaimer">DEMO INTERFACE · ANSWERS USE THE CURRENTLY CURATED PROJECT KNOWLEDGE</div></div></div>
+      <div className="assistant-head"><div><div className="assistant-eyebrow"><span className="assistant-dot"/> RESUME + PROJECT KNOWLEDGE / RAG</div><h2>Ask about my work<span className="blue-period">.</span></h2><p>Answers are retrieved from my resume and project notes, then grounded by an LLM.</p></div><button className="icon-button" onClick={onClose} aria-label="Close assistant"><X/></button></div>
+      <div className="assistant-layout"><aside className="assistant-suggestions"><small>START WITH A QUESTION</small>{prompts.map(p=><button key={p} onClick={()=>send(p)}>{p}<ArrowUpRight size={13}/></button>)}<div className="assistant-scope"><small>INDEXED SOURCES</small><span>Resume · Experience & skills</span><span>Aura · Project & architecture</span><span>Draftwise · Agent workflow</span><span>Semantic vector retrieval</span></div></aside>
+      <div className="assistant-conversation"><div className="conversation-feed">{messages.length===0?<div className="conversation-empty"><Bot size={24}/><h3>What would you like to know?</h3><p>Ask about my experience, measurable outcomes, technical skills or project implementation.</p></div>:messages.map((m,i)=><div className={'message '+m.role} key={i}><small>{m.role==='user'?'YOU':'PORTFOLIO RAG ASSISTANT'}</small><p>{m.text}</p>{m.role==='assistant'&&m.sources&&m.sources.length>0&&<div className="source-citations"><span className="source-note">RETRIEVED SOURCES</span>{m.sources.map((source,j)=><span className="source-chip" key={source.source+'-'+source.chunk+'-'+j}>{source.title} · chunk {source.chunk+1}</span>)}</div>}</div>)}{loading&&<div className="message assistant"><small>PORTFOLIO RAG ASSISTANT</small><p className="typing">Retrieving relevant resume and project context…</p></div>}</div>
+      {error&&<div className="assistant-error">{error}</div>}
+      <form className="assistant-composer" onSubmit={e=>{e.preventDefault();send()}}><input value={input} onChange={e=>setInput(e.target.value)} placeholder="Ask about my experience, Aura, Draftwise…" aria-label="Ask a question"/><button type="submit" disabled={!input.trim()||loading} aria-label="Send question"><Send size={16}/></button></form><div className="assistant-disclaimer">RETRIEVAL-AUGMENTED ANSWERS · RESUME + PROJECT KNOWLEDGE BASE</div></div></div>
     </div>
   </div>;
 }
